@@ -20,6 +20,21 @@ def main():
     one = lambda a: i1[tuple(1 if k == a else 0 for k in range(Z.N))]
     two = lambda a, b: i2[tuple(1 if k in (a, b) else 0 for k in range(Z.N))]
 
+    def bar2(H, psi, inside):
+        """Second-order (Kato-Temple) bar; returns None if its hypotheses fail."""
+        out = ~inside
+        u = psi[inside]; b = H[np.ix_(inside, out)] @ psi[out]
+        m = u @ u
+        C = H[np.ix_(inside, inside)]
+        eta = u @ C @ u / m
+        ev = np.linalg.eigvalsh(C)
+        k = int(np.argmin(np.abs(ev - eta)))
+        others = np.delete(ev, k)
+        G = 0.999 * np.min(np.abs(others - eta)) if others.size else 1e9
+        if b @ b > G ** 2 * m:
+            return None
+        return abs(u @ b) / m + (b @ b) / (G * m)
+
     def bar(H, psi, inside):
         out = ~inside
         res = np.abs(H[np.ix_(inside, out)] @ psi[out])
@@ -27,7 +42,7 @@ def main():
         m = np.sum(psi[inside] ** 2)
         return np.sqrt(inside.sum() * eps ** 2 / m)
 
-    print(" D | r | pairs | median |ZZ| kHz | median actual err kHz | median proved bar kHz | bar/|ZZ| median | bar/|ZZ| worst")
+    print(" D | r | pairs | median |ZZ| kHz | actual err kHz | 1st-order bar/|ZZ| (median) | 2nd-order bar/|ZZ| median | worst | applies")
     for D in (1, 2, 3):
         for r in (1, 2):
             rows = []
@@ -44,13 +59,19 @@ def main():
                 in1 = np.array([all(st[k] == 0 for k in range(Z.N) if k not in reg) for st in s1])
                 in2 = np.array([all(st[k] == 0 for k in range(Z.N) if k not in reg) for st in s2])
                 tot = bar(H1, v1[:, ma], in1) + bar(H1, v1[:, mb], in1) + bar(H2, v2[:, mab], in2)
-                rows.append((abs(zz), abs(zz - zc), tot))
+                q = [bar2(H1, v1[:, ma], in1), bar2(H1, v1[:, mb], in1), bar2(H2, v2[:, mab], in2)]
+                tot2 = sum(q) if all(x is not None for x in q) else np.nan
+                rows.append((abs(zz), abs(zz - zc), tot, tot2))
             if not rows:
                 continue
             R = np.array(rows) * 1e3
-            ratio = R[:, 2] / R[:, 0]
-            print(f" {D} | {r} | {len(R):5d} | {np.median(R[:,0]):16.3g} | {np.median(R[:,1]):21.3g} | "
-                  f"{np.median(R[:,2]):21.3g} | {np.median(ratio):15.3g} | {ratio.max():.3g}")
+            r1 = R[:, 2] / R[:, 0]
+            ok = ~np.isnan(R[:, 3])
+            r2 = R[ok, 3] / R[ok, 0]
+            m2 = f"{np.median(r2):.3g}" if r2.size else "-"
+            w2 = f"{r2.max():.3g}" if r2.size else "-"
+            print(f" {D} | {r} | {len(R):5d} | {np.median(R[:,0]):16.3g} | {np.median(R[:,1]):14.3g} | "
+                  f"{np.median(r1):27.3g} | {m2:>25} | {w2:>6} | {ok.sum()}/{len(R)}")
 
 
 if __name__ == "__main__":

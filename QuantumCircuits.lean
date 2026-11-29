@@ -1,3 +1,4 @@
 import QuantumCircuits.LCNetwork
 import QuantumCircuits.ZZLocality
 import QuantumCircuits.ZZCluster
+import QuantumCircuits.KatoTemple
