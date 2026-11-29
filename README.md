@@ -6,8 +6,14 @@ machine-checked bound showing that ZZ crosstalk between qubits decays exponentia
 their distance on the wiring graph.
 
 **Status: library plus preliminary results.** Everything is fully proved: no `sorry`, and the only
-axioms are `propext`, `Classical.choice` and `Quot.sound`. The ZZ bound is correct within its
-model, but it is **not yet useful for practical chip design**. See [Limitations](#limitations).
+axioms are `propext`, `Classical.choice` and `Quot.sound`.
+
+* The first graph-distance ZZ bound (`ZZLocality`) is correct within its model, but too loose for
+  chip design. See [Limitations](#limitations).
+* The **a priori cluster certificate** (`Apriori`) is accurate enough to be design-relevant within
+  its model. On a simulated 100-qubit chip it certifies nearest-neighbour ZZ to about 5% (median)
+  and long-range ZZ below about 0.5–0.8 kHz. It uses only local computations. See
+  [Certified local ZZ](#certified-local-zz-a-priori).
 
 日本語の概要は[下](#日本語の概要)にあります。
 
@@ -46,6 +52,37 @@ inverse-inductance matrix `K` (positive semidefinite). Its energy is `½ φ̇ᵀ
 The theorems prove what follows from these assumptions. They do not prove that a physical chip
 satisfies them.
 
+### `QuantumCircuits/ZZCluster.lean`, `KatoTemple.lean`, `Apriori.lean`: certified local ZZ
+
+Instead of diagonalizing the whole chip, compute ZZ on a small cluster around the pair, then
+bound the error.
+
+| Theorem | Statement |
+|---|---|
+| `exists_eigenvalue_near` | Residual bound: some eigenvalue `λ` satisfies `(λ - E)² ‖u‖² ≤ ‖(A - E) u‖²`. |
+| `cluster_eigenvalue_near`, `zz_cluster_error` | First-order a posteriori error bars for cluster energies and cluster ZZ. |
+| `temple_interval`, `temple_gap` | Temple / Kato–Temple inequalities: second-order eigenvalue bounds given a spectral gap. |
+| `zz_cluster_error_second_order` | Second-order a posteriori error bar for cluster ZZ. |
+| `overlap_energy` | No gap needed: `(μ - λ)² (e · φ)² ≤ ‖(H - λ) φ‖²` for any unit eigenvector `e`. |
+| `local_residual` | The residual of a zero-extended cluster eigenvector lies just outside the cluster, so it is computable from local data. |
+| `zz_apriori` | **A priori certificate:** `\|ZZ_full - ZZ_cluster\| ≤ (ρ₁₁ + ρ₁₀ + ρ₀₁)/√w`, with every `ρ` computed from the cluster alone. |
+
+#### Certified local ZZ (a priori)
+
+`scripts/zz_apriori.py` simulates a 10×10 chip (100 qubits) in the Bose–Hubbard model, up to two
+excitations, with the parameters below. Dressed states are defined by overlap `≥ 1/2` with the
+cluster states, so `w = 1/2`. The certificate held for every pair tested.
+
+| Graph distance | Cluster radius | Cluster qubits (median) | Exact \|ZZ\| (median) | Certified error bar (median) | Bar / \|ZZ\| (median) |
+|---|---|---|---|---|---|
+| 1 | 3 | 32 | 19.5 kHz | 2.6 kHz | 0.20 |
+| 1 | 4 | 48 | 19.5 kHz | 0.57 kHz | 0.05 (worst 0.51) |
+| 2 | 4 | 56 | 0.023 kHz | 0.80 kHz | used as an upper bound |
+| 3 | 4 | 65 | 0.00008 kHz | 0.48 kHz | used as an upper bound |
+
+Each extra unit of cluster radius shrinks the bar by roughly 5–15×. The cost per pair does not
+depend on the chip size.
+
 ### `scripts/zz_check.py`: comparison with a real-chip parameter set
 
 This script models a 4×4 lattice of fixed-frequency transmons using parameters from
@@ -83,7 +120,16 @@ has its own frequency.
    can absorb such couplings if they are included in `M`. Also, the first-order EPR form
    overestimates the exact ZZ when `|Δ| < |α|`.
 
-Possible next steps:
+4. **Limits of the a priori certificate.**
+   * It holds within the Bose–Hubbard model. The diagonal next-nearest-neighbour couplings are
+     assumed, and enclosure-mediated couplings are not included.
+   * It assumes that a dressed state with overlap `≥ w` exists. If none exists, the pair is
+     resonant and ZZ is not well defined.
+   * The ingredients (residual bounds, localization) are classical. What is new, as far as we
+     found, is their combination into an a priori, machine-checked certificate for local ZZ
+     computation.
+
+Possible next steps for the first ZZ bound (`ZZLocality`):
 * a gap condition that only has to hold locally,
 * a prefactor that sums only over sites near the geodesic between the two qubits,
 * applying the Combes–Thomas estimate directly to the two-excitation sector, to bound the exact
@@ -128,6 +174,7 @@ Apache License 2.0. See [LICENSE](LICENSE).
 
 - **LC 回路の基礎**：モードの存在と完全性、ハミルトニアンが独立な調和振動子の和 Σ½(p²+ω²q²) に分かれること、クロン縮約で受動性が保たれること。
 - **ZZ の局所性**：配線グラフ上の距離に対して、ZZ が指数関数的に減ることの上界。遠くへの結合がある場合も扱えます（Combes–Thomas 型の評価）。
-- **実データとの比較**：上界は正しく、シミュレーションで破れた例はありません。ただし、周波数を使い回す実際の配置ではほとんど適用できず、適用できても実際の値より約1,000〜10,000倍緩いです。設計に使うには改良が必要です（「Limitations」の節を参照）。
+- **保証つきの局所計算（事前の保証）**：2つの量子ビットの周りの小さなクラスターだけで ZZ を計算し、その誤差を、チップ全体を計算せずに保証します（`zz_apriori`）。100量子ビットのシミュレーションでは、隣どうしの ZZ を約5%（中央値）の精度で保証し、離れた量子ビットどうしの ZZ は約0.5〜0.8 kHz 以下と保証しました。保証が破れた組はありません。模型と仮定は「Limitations」の節を参照してください。
+- **実データとの比較**：最初の上界（`ZZLocality`）は正しく、シミュレーションで破れた例はありません。ただし、周波数を使い回す実際の配置ではほとんど適用できず、適用できても実際の値より約1,000〜10,000倍緩いです。設計に使うには改良が必要です（「Limitations」の節を参照）。
 
 `sorry` はなく、使っている公理は標準の3つだけです。
