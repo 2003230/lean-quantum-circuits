@@ -83,6 +83,54 @@ cluster states, so `w = 1/2`. The certificate held for every pair tested.
 Each extra unit of cluster radius shrinks the bar by roughly 5–15×. The cost per pair does not
 depend on the chip size.
 
+### `zzcert/`: the tool
+
+`zzcert` computes certified ZZ tables from a device description.
+
+```
+python -m zzcert examples/lattice_5x5.json --radius 2 --max-distance 2 [--verify] [--csv out.csv]
+```
+
+The input is JSON. Each qubit gives `id`, `freq_MHz` and `anharm_MHz`. Each coupling gives `a`,
+`b` and `J_MHz`; any range is allowed, including long-range or parasitic couplings. For every pair
+the tool prints:
+* the cluster ZZ,
+* the certified error bar from `zz_apriori` with `w = 1/2`,
+* a certified upper bound on `|ZZ|`.
+
+`--verify` also diagonalizes the whole chip, for small devices. `python tests/test_zzcert.py`
+checks 340 certificates on a 5×5 example against exact diagonalization, with 0 violations.
+
+The certificate bounds the **cluster truncation error within the model**. It does not cover
+errors in the input parameters or physics missing from the model.
+
+### `validation/alghadeer4x4.py`: test against a measured chip
+
+The data come from the 16-qubit fixed-frequency lattice of
+[arXiv:2512.18148](https://arxiv.org/abs/2512.18148) and
+[arXiv:2505.22276](https://arxiv.org/abs/2505.22276), transcribed into `validation/data/`:
+* measured qubit frequencies and anharmonicities,
+* measured `|ZZ|` for all 24 nearest-neighbour pairs,
+* couplings derived by the authors from ZZ,
+* five independently measured couplings `J_SWAP`.
+
+Results:
+* **The certificate is always valid against the exact model.** Every exact model value lies inside
+  its certified interval.
+* **Independent test (T1).** With `J = J_SWAP` on the five pairs that have it, the predicted
+  nearest-neighbour ZZ is within 3% of the measured value for 3 of the 5 pairs. It is off by 28%
+  and 57% on the other two (Q10–Q11 and Q3–Q6), where `J_SWAP` differs from the J implied by ZZ.
+* **Consistency test (T2).** With the authors' derived couplings, which is circular for these
+  pairs, the model reproduces all 24 nearest-neighbour ZZ values within a few percent. That
+  includes the two near-resonant outliers (209 kHz and 76 kHz).
+* **Long range (T3): the model fails.** At Manhattan distance 2 and 3 it predicts mean `|ZZ|` of
+  0.09 kHz and 0.0002 kHz. The measured means are about 4.8 kHz and 2.7 kHz (conditional on
+  detection above 1 kHz, close to the noise floor). Adding the paper's Table 2 diagonal couplings,
+  whose label mapping is unverified, raises the distance-2 mean only to 0.2–1 kHz. So the measured
+  long-range ZZ is not explained by the listed couplings. Measured long-range couplings, such as
+  enclosure-mediated ones, must be put into the model before the certificate says anything about
+  real long-range crosstalk.
+
 ### `scripts/zz_check.py`: comparison with a real-chip parameter set
 
 This script models a 4×4 lattice of fixed-frequency transmons using parameters from
@@ -157,7 +205,10 @@ The searches behind this list were limited, so it may be incomplete.
 We found no prior machine-checked formalization of LC-network normal modes, circuit quantization
 or a graph-distance ZZ bound. This is "not found in our search", not a claim of priority.
 
-A literature survey (in Japanese) is in [docs/research-notes-ja.md](docs/research-notes-ja.md).
+A focused prior-art check for the certified local ZZ method is in
+[docs/prior-art.md](docs/prior-art.md). In the works we found, the a priori, gap-free,
+machine-checked certificate appears new, while every ingredient is standard. A literature survey
+in Japanese is in [docs/research-notes-ja.md](docs/research-notes-ja.md).
 
 The proofs and scripts were developed with the help of an AI coding agent. Every theorem is
 checked by the Lean kernel.
